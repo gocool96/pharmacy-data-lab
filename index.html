@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pharmacy Data Lab - practice SQL, dashboards and ETL</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="logo" aria-hidden="true"></div>
+    <div><div class="brand-name">Pharmacy Data Lab</div><div class="brand-sub">SQL, dashboards and ETL, on made-up pharmacy data</div></div>
+  </div>
+  <nav id="tabs">
+    <a href="#tutorials" data-tab="tutorials">Tutorials</a>
+    <a href="#playground" data-tab="playground">Playground</a>
+    <a href="#exercises" data-tab="exercises">Exercises</a>
+    <a href="#reference" data-tab="reference">Reference</a>
+  </nav>
+  <div class="search"><input id="q" type="text" placeholder="Search topics..." autocomplete="off"><kbd>Ctrl K</kbd><div id="qres"></div></div>
+  <div class="top-right"><span class="pill" title="Every row is generated. Nothing here is real patient or company data.">Practice data only</span></div>
+</header>
+<main id="app"><div class="loading">Loading the practice database...</div></main>
+<script src="lib/sql-wasm.js"></script>
+<script src="lib/wasm.js"></script>
+<script src="data.js"></script>
+<script src="content.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
