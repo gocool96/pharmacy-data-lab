@@ -43,6 +43,7 @@ function route() {
   [].forEach.call(document.querySelectorAll("#tabs a"), function (a) { a.classList.toggle("on", a.dataset.tab === tab); });
   if (tab === "playground") return playground();
   if (tab === "exercises") return exercises(p[1]);
+  if (tab === "interview") return interview(p[1]);
   if (tab === "reference") return reference();
   return tutorials(p[1], parseInt(p[2], 10));
 }
@@ -182,6 +183,58 @@ function exercises(id) {
     if (ok) { prog.ex[cur.id] = true; save(); var n = L.EX[L.EX.indexOf(cur) + 1]; verdict.innerHTML = "<div class='verdict pass'>Correct. " + want.rows + " row(s) match.</div>" + (n ? "<div style='margin-top:10px'><button class='btn primary' data-go='#exercises/" + n.id + "'>Next exercise</button></div>" : ""); }
     else verdict.innerHTML = "<div class='verdict fail'>Not yet. You returned " + mine.rows + " row(s) with " + mine.columns.length + " column(s). The answer has " + want.rows + " row(s) with " + want.columns.length + " column(s). Check the hint.</div>";
   };
+}
+
+/* ---------- interview (encrypted, password protected) ---------- */
+var IV = null, ivCat = "All";
+function unb(s) { return b64(s); }
+function decrypt(pw) {
+  var E = window.INTERVIEW_ENC, enc = new TextEncoder();
+  return crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveKey"]).then(function (km) {
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt: unb(E.s), iterations: E.n, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  }).then(function (k) { return crypto.subtle.decrypt({ name: "AES-GCM", iv: unb(E.i) }, k, unb(E.c)); })
+    .then(function (buf) { return JSON.parse(new TextDecoder().decode(buf)); });
+}
+function interview(qid) {
+  if (!IV) {
+    var saved = null; try { saved = sessionStorage.getItem("plab.pw"); } catch (e) { /* ignore */ }
+    var form = function (msg) {
+      app.innerHTML = "<div class='lock'><div class='card'><div class='lockico'>&#128274;</div><h2>Interview questions</h2><p>This section is locked. Enter the password.</p><input id='pw' type='password' placeholder='Password' autocomplete='off'><button class='btn primary' id='unlock'>Unlock</button><div class='msg err' id='lockmsg'>" + (msg || "") + "</div></div></div>";
+      var go2 = function () {
+        var v = document.getElementById("pw").value, m = document.getElementById("lockmsg");
+        if (!window.crypto || !crypto.subtle) { m.textContent = "This browser cannot unlock (needs https or a modern browser)."; return; }
+        m.textContent = "Checking...";
+        decrypt(v).then(function (q) { IV = q; try { sessionStorage.setItem("plab.pw", v); } catch (e) { /* ignore */ } route(); }, function () { m.textContent = "Wrong password."; });
+      };
+      document.getElementById("unlock").onclick = go2;
+      document.getElementById("pw").addEventListener("keydown", function (e) { if (e.key === "Enter") go2(); });
+      document.getElementById("pw").focus();
+    };
+    if (saved && window.crypto && crypto.subtle) { decrypt(saved).then(function (q) { IV = q; route(); }, function () { form(); }); return; }
+    return form();
+  }
+  prog.iv = prog.iv || {};
+  var cats = ["All"].concat(IV.map(function (x) { return x.cat; }).filter(function (c, i, a) { return a.indexOf(c) === i; }));
+  var known = IV.filter(function (x, i) { return prog.iv[i] === 1; }).length;
+  var idxs = IV.map(function (_, i) { return i; }).filter(function (i) { return ivCat === "All" || IV[i].cat === ivCat; });
+  var cur = parseInt(qid, 10); if (isNaN(cur) || idxs.indexOf(cur) < 0) cur = idxs[0];
+  var q = IV[cur], pos = idxs.indexOf(cur);
+  var list = idxs.map(function (i) { return "<div class='item " + (i === cur ? "on " : "") + (prog.iv[i] === 1 ? "done" : (prog.iv[i] === 0 ? "again" : "")) + "' data-go='#interview/" + i + "'><span class='dot'></span><span>" + (i + 1) + ". " + esc(IV[i].q.length > 52 ? IV[i].q.slice(0, 51) + "..." : IV[i].q) + "</span></div>"; }).join("");
+  app.innerHTML = "<div class='page'><h1 class='pt'>Interview practice</h1><p class='pl'>" + IV.length + " general questions. Say the answer out loud first, then press Show answer. " + known + " of " + IV.length + " marked as known.</p>" +
+    "<div class='chips' style='max-width:1400px;margin:0 auto 12px'>" + cats.map(function (c) { return "<button class='chip " + (c === ivCat ? "on" : "") + "' data-cat='" + esc(c) + "'>" + esc(c) + "</button>"; }).join("") + "<button class='chip' id='rand'>Random question</button><button class='chip' id='lock'>Lock</button></div>" +
+    "<div class='ex'><div class='exlist card'>" + list + "</div><div class='card'><span class='tag'><i></i>" + esc(q.cat) + "</span><span style='float:right;color:#a79f98;font-size:13px'>Question " + (pos + 1) + " of " + idxs.length + "</span><h2 style='margin:12px 0'>" + esc(q.q) + "</h2>" +
+    "<button class='btn primary' id='show'>Show answer</button><div id='ans' style='display:none'><div class='say' style='margin-top:14px'><b>Answer</b><br>" + esc(q.a) + "</div>" + (q.sql ? "<pre class='code'>" + hl(q.sql) + "</pre>" + "<button class='btn small' data-try='" + encodeURIComponent(q.sql) + "'>Try it in the Playground</button>" : "") +
+    "<div class='toolbar' style='margin-top:14px'><button class='btn' id='knew'>I knew it</button><button class='btn' id='again'>Not yet</button></div></div>" +
+    "<div class='toolbar' style='margin-top:18px'><button class='btn' id='ivprev' " + (pos === 0 ? "disabled" : "") + ">Previous</button><button class='btn' id='ivnext' " + (pos === idxs.length - 1 ? "disabled" : "") + ">Next</button></div></div></div></div>";
+  document.getElementById("show").onclick = function () { document.getElementById("ans").style.display = "block"; this.style.display = "none"; };
+  function mark(v) { prog.iv[cur] = v; save(); var n = idxs[pos + 1]; go("#interview/" + (n === undefined ? cur : n)); }
+  document.getElementById("knew").onclick = function () { mark(1); };
+  document.getElementById("again").onclick = function () { mark(0); };
+  document.getElementById("ivprev").onclick = function () { go("#interview/" + idxs[pos - 1]); };
+  document.getElementById("ivnext").onclick = function () { go("#interview/" + idxs[pos + 1]); };
+  document.getElementById("rand").onclick = function () { go("#interview/" + idxs[Math.floor(Math.random() * idxs.length)]); };
+  document.getElementById("lock").onclick = function () { IV = null; try { sessionStorage.removeItem("plab.pw"); } catch (e) { /* ignore */ } go("#tutorials"); };
+  [].forEach.call(document.querySelectorAll("[data-cat]"), function (b) { b.onclick = function () { ivCat = b.dataset.cat; go("#interview"); }; });
 }
 
 /* ---------- reference ---------- */
